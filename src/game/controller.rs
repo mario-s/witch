@@ -298,6 +298,58 @@ mod tests {
     }
 
     #[test]
+    fn reset_opponent_returns_to_start() {
+        let mut c = setup();
+        let start = c.opponent_location;
+        c.update_opponent_position(0.1);
+        assert!(c.opponent_location[0] < start[0]);
+        c.reset_opponent();
+        //right outside of the screen: background width + opponent width
+        assert_eq!(c.opponent_location, [24.0, 10.0]);
+        assert_eq!(c.opponent_location, start);
+    }
+
+    #[test]
+    fn key_release_does_not_change_direction() {
+        let mut c = setup();
+        c.key_event(ButtonState::Press, Key::Right);
+        c.key_event(ButtonState::Release, Key::Up);
+        assert_eq!(c.direction, Direction::E);
+    }
+
+    #[test]
+    fn momentum_reaches_zero_after_release() {
+        let mut c = setup();
+        c.key_event(ButtonState::Press, Key::Right);
+        c.time_event(0.5);
+        assert!(c.momentum > 0.0);
+        c.key_event(ButtonState::Release, Key::Right);
+        for _ in 0..100 {
+            c.time_event(0.1);
+        }
+        assert_eq!(c.momentum, 0.0);
+        //the player does not move any more
+        let x = c.player_location[0];
+        c.time_event(0.1);
+        assert_eq!(c.player_location[0], x);
+    }
+
+    #[test]
+    fn hitting_the_edge_stops_momentum() {
+        let mut c = setup();
+        c.key_event(ButtonState::Press, Key::Right);
+        for _ in 0..100 {
+            c.time_event(0.1);
+        }
+        assert!(c.at_horizontal_edge);
+        assert!(c.momentum > 0.0);
+        //at the edge the player stops at once instead of slowing down step by step
+        c.key_event(ButtonState::Release, Key::Right);
+        c.time_event(0.1);
+        assert_eq!(c.momentum, 0.0);
+    }
+
+    #[test]
     fn opponent_follows_player_vertically() {
         let mut c = setup();
         c.player_location[1] = 5.0;
