@@ -1,0 +1,16 @@
+[package]
+name = "witchy"
+version = "0.0.2"
+authors = ["Mario Schroeder <spindizzy@outlook.com>"]
+edition = '2015'
+
+[dependencies]
+find_folder = "0.3.0"
+piston = "=0.53.2"
+piston2d-sprite = "=0.67.0"
+piston-ai_behavior = "=0.33.0"
+piston-music = "0.26.0"
+
+piston2d-graphics = "=0.43.0"
+pistoncore-glutin_window = "=0.69.0"
+piston2d-opengl_graphics = "=0.82.0"
