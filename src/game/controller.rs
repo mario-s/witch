@@ -287,14 +287,18 @@ mod tests {
     }
 
     #[test]
-    fn player_slows_down_after_release() {
+    fn player_slows_down_gradually_after_release() {
         let mut c = setup();
         c.key_event(ButtonState::Press, Key::Right);
         c.time_event(0.5);
         let momentum = c.momentum;
+        let x = c.player_location[0];
         c.key_event(ButtonState::Release, Key::Right);
         c.time_event(0.1);
+        //in open space the player is slower, but neither stopped nor standing still
+        assert!(c.momentum > 0.0);
         assert!(c.momentum < momentum);
+        assert!(c.player_location[0] > x);
     }
 
     #[test]
