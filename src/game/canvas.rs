@@ -101,8 +101,12 @@ impl Canvas {
         if b == Button::Keyboard(Key::P) {
             self.pause = !self.pause;
 
+            //the music is only audible while the game is paused
             if self.pause {
+                music::set_volume(music::MAX_VOLUME);
                 self.controller.reset_opponent();
+            } else {
+                music::set_volume(music::MIN_VOLUME);
             }
         }
     }
