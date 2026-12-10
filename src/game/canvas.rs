@@ -18,6 +18,11 @@ use std::path::PathBuf;
 const WHITE: [f32; 4] = [1.0; 4];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
 const TEXT: &str = "Witch Project";
+const DESCRIPTION: [&str; 3] = [
+    "P: start / stop",
+    "Arrow keys: move",
+    "Q, E, A, D: move diagonally",
+];
 
 /// The user interface which renders the game, characters, background, etc.
 pub struct Canvas {
@@ -86,6 +91,18 @@ impl Canvas {
                     mat.trans(width / 2.0 + 30.0, height / 2.0),
                     graphics,
                 );
+
+                //description in half of the title's font size, below the title
+                for (i, line) in DESCRIPTION.iter().enumerate() {
+                    text(
+                        BLACK,
+                        20,
+                        line,
+                        &mut cache,
+                        mat.trans(width / 2.0 + 30.0, height / 2.0 + 60.0 + 25.0 * i as f64),
+                        graphics,
+                    );
+                }
             }
 
             if !pause {
