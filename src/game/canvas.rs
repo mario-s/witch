@@ -129,7 +129,7 @@ impl Canvas {
 /// Draws all background layers.
 fn draw_background(background: &Background, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
     let width = background.get_dimension()[0];
-    for (texture, x_shift) in background.levels.iter().zip(background.x_shifts.iter()) {
+    for (texture, x_shift) in background.levels.iter().zip(background.x_shifts().iter()) {
         //append two images for a continues scrolling background
         image(texture, mat.trans(*x_shift, 0.0), g);
         image(texture, mat.trans(*x_shift + width, 0.0), g);
