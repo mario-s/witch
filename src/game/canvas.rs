@@ -1,17 +1,11 @@
-extern crate ai_behavior;
-extern crate graphics;
-extern crate opengl_graphics;
-extern crate piston;
-extern crate sprite;
-
 use graphics::*;
 use opengl_graphics::{GlGraphics, GlyphCache, OpenGL, TextureSettings};
 use piston::input::*;
 
-use game::assets::Assets;
-use game::background::Background;
-use game::controller::Controller;
-use game::figures::*;
+use crate::game::assets::Assets;
+use crate::game::background::Background;
+use crate::game::controller::Controller;
+use crate::game::figures::*;
 
 const WHITE: [f32; 4] = [1.0; 4];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];

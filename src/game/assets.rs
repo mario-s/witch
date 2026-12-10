@@ -1,6 +1,3 @@
-extern crate find_folder;
-extern crate opengl_graphics;
-
 use opengl_graphics::{Texture, TextureSettings};
 use std::path::PathBuf;
 

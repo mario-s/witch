@@ -2,7 +2,7 @@
 name = "witchy"
 version = "0.0.2"
 authors = ["Mario Schroeder <spindizzy@outlook.com>"]
-edition = '2015'
+edition = '2018'
 
 [dependencies]
 find_folder = "0.3.0"

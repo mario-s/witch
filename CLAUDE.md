@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Overview
 
-`witchy` is a small side-scrolling game (a flying witch chased by an ape) built to learn Rust, using the Piston engine (glutin window, opengl_graphics, sprite) and `piston-music` for audio. Rust edition is 2015, so modules are imported as `use game::...` (no `crate::` prefix) and `extern crate` declarations are required.
+`witchy` is a small side-scrolling game (a flying witch chased by an ape) built to learn Rust, using the Piston engine (glutin window, opengl_graphics, sprite) and `piston-music` for audio. Rust edition is 2018.
 
 ## Commands
 

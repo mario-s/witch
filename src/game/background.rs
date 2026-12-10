@@ -1,8 +1,6 @@
-extern crate opengl_graphics;
-
 use graphics::ImageSize;
 use opengl_graphics::Texture;
-use game::assets::Assets;
+use crate::game::assets::Assets;
 
 pub struct Background {
     pub levels: [Texture; 10],

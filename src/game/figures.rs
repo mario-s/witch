@@ -3,7 +3,7 @@ use opengl_graphics::{GlGraphics, Texture};
 use sprite::*;
 use std::rc::Rc;
 
-use game::assets::*;
+use crate::game::assets::*;
 
 pub const WITCH: &str = "witch-icon.png";
 pub const APE: &str = "ape-44564.png";

@@ -1,11 +1,3 @@
-extern crate find_folder;
-extern crate glutin_window;
-extern crate graphics;
-extern crate music;
-extern crate opengl_graphics;
-extern crate piston;
-extern crate sprite;
-
 use glutin_window::GlutinWindow as Window;
 use opengl_graphics::OpenGL;
 use piston::event_loop::*;
@@ -16,7 +8,7 @@ use std::error::Error;
 use std::str::FromStr;
 
 mod game;
-use game::Canvas;
+use crate::game::Canvas;
 
 #[derive(Copy, Clone, Hash, PartialEq, Eq)]
 enum Music {
