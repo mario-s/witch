@@ -13,6 +13,8 @@ const TITLE: &str = "Witch Project";
 const TITLE_SIZE: u32 = 40;
 //half of the title's font size
 const DESCRIPTION_SIZE: u32 = 20;
+//horizontal offset of the title from the center of the screen
+const TITLE_OFFSET_X: f64 = 30.0;
 //distance between the title and the first line of the description
 const DESCRIPTION_OFFSET: f64 = 60.0;
 const LINE_HEIGHT: f64 = 25.0;
@@ -30,7 +32,7 @@ pub struct Canvas {
     glyphs: GlyphCache<'static>,
     player: Player,
     opponent: Player,
-    pub pause: bool,
+    paused: bool,
 }
 
 impl Canvas {
@@ -61,7 +63,7 @@ impl Canvas {
             glyphs,
             player,
             opponent,
-            pause: true,
+            paused: true,
         }
     }
 
@@ -71,7 +73,7 @@ impl Canvas {
         let glyphs = &mut self.glyphs;
         let player = &self.player;
         let opponent = &self.opponent;
-        let pause = self.pause;
+        let paused = self.paused;
 
         self.gl.draw(r_arg.viewport(), |context, graphics| {
             clear(WHITE, graphics);
@@ -79,9 +81,9 @@ impl Canvas {
 
             draw_background(background, mat, graphics);
 
-            if pause {
+            if paused {
                 let [width, height] = background.get_dimension();
-                draw_start_screen(glyphs, mat.trans(width / 2.0 + 30.0, height / 2.0), graphics);
+                draw_start_screen(glyphs, mat.trans(width / 2.0 + TITLE_OFFSET_X, height / 2.0), graphics);
             } else {
                 opponent.draw_at(controller.opponent_location, mat, graphics);
             }
@@ -90,19 +92,25 @@ impl Canvas {
         });
     }
 
+    /// True while the start screen is shown and the game is stopped.
+    pub fn is_paused(&self) -> bool {
+        self.paused
+    }
+
     pub fn update(&mut self, args: UpdateArgs) {
         self.background.update();
-        if !self.pause {
+        if !self.is_paused() {
             self.controller.time_event(args.dt);
         }
     }
 
-    pub fn toggle(&mut self, b: Button) {
+    /// Starts or stops the game when the `P` key is pressed; other buttons are ignored.
+    pub fn toggle_pause(&mut self, b: Button) {
         if b == Button::Keyboard(Key::P) {
-            self.pause = !self.pause;
+            self.paused = !self.paused;
 
             //the music is only audible while the game is paused
-            if self.pause {
+            if self.is_paused() {
                 music::set_volume(music::MAX_VOLUME);
                 self.controller.reset_opponent();
             } else {
@@ -112,7 +120,7 @@ impl Canvas {
     }
 
     pub fn input(&mut self, s: ButtonState, k: Key) {
-        if !self.pause {
+        if !self.is_paused() {
             self.controller.key_event(s, k);
         }
     }
@@ -130,12 +138,16 @@ fn draw_background(background: &Background, mat: [[f64; 3]; 2], g: &mut GlGraphi
 
 /// Draws the title and below it the description of the controls.
 /// `mat` is already translated to the top left corner of the title.
-#[allow(unused_must_use)]
 fn draw_start_screen(glyphs: &mut GlyphCache<'static>, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
-    text(BLACK, TITLE_SIZE, TITLE, glyphs, mat, g);
+    draw_text(TITLE, TITLE_SIZE, glyphs, mat, g);
 
     for (i, line) in DESCRIPTION.iter().enumerate() {
         let y = DESCRIPTION_OFFSET + LINE_HEIGHT * i as f64;
-        text(BLACK, DESCRIPTION_SIZE, line, glyphs, mat.trans(0.0, y), g);
+        draw_text(line, DESCRIPTION_SIZE, glyphs, mat.trans(0.0, y), g);
     }
+}
+
+fn draw_text(line: &str, size: u32, glyphs: &mut GlyphCache<'static>, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
+    //a glyph which can not be drawn is not worth stopping the game, so the error is ignored on purpose
+    let _ = text(BLACK, size, line, glyphs, mat, g);
 }

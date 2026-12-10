@@ -42,7 +42,7 @@ fn main() {
             }
 
             if let Some(b) = e.press_args() {
-                canvas.toggle(b);
+                canvas.toggle_pause(b);
             }
 
             if let Some(k) = e.button_args() {
