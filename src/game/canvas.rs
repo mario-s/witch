@@ -2,7 +2,7 @@ use graphics::*;
 use opengl_graphics::{GlGraphics, GlyphCache, OpenGL, TextureSettings};
 use piston::input::*;
 
-use crate::game::assets::Assets;
+use crate::game::assets;
 use crate::game::background::Background;
 use crate::game::controller::Controller;
 use crate::game::figures::*;
@@ -30,15 +30,15 @@ pub struct Canvas {
     background: Background,
     controller: Controller,
     glyphs: GlyphCache<'static>,
-    player: Player,
-    opponent: Player,
+    player: Figure,
+    opponent: Figure,
     paused: bool,
 }
 
 impl Canvas {
     pub fn new(opengl: OpenGL) -> Canvas {
-        let player = Player::new(WITCH);
-        let opponent = Player::new(APE);
+        let player = Figure::new(WITCH);
+        let opponent = Figure::new(APE);
 
         let player_dim = player.get_dimension();
         let opponent_dim = opponent.get_dimension();
@@ -50,7 +50,7 @@ impl Canvas {
         //the OpenGL context has to exist before the glyph textures are created
         let gl = GlGraphics::new(opengl);
         let glyphs = GlyphCache::new(
-            Assets::assets("FreeSans.ttf"),
+            assets::path("FreeSans.ttf"),
             (),
             TextureSettings::new(),
         )
