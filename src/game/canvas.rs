@@ -13,11 +13,15 @@ use game::background::Background;
 use game::controller::Controller;
 use game::figures::*;
 
-use std::path::PathBuf;
-
 const WHITE: [f32; 4] = [1.0; 4];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
-const TEXT: &str = "Witch Project";
+const TITLE: &str = "Witch Project";
+const TITLE_SIZE: u32 = 40;
+//half of the title's font size
+const DESCRIPTION_SIZE: u32 = 20;
+//distance between the title and the first line of the description
+const DESCRIPTION_OFFSET: f64 = 60.0;
+const LINE_HEIGHT: f64 = 25.0;
 const DESCRIPTION: [&str; 3] = [
     "P: start / stop",
     "Arrow keys: move",
@@ -29,8 +33,9 @@ pub struct Canvas {
     gl: GlGraphics,
     background: Background,
     controller: Controller,
-    font_path: PathBuf,
-    figures: [Player; 2],
+    glyphs: GlyphCache<'static>,
+    player: Player,
+    opponent: Player,
     pub pause: bool,
 }
 
@@ -46,70 +51,48 @@ impl Canvas {
 
         let controller = Controller::new(player_dim, opponent_dim, bg_dim);
 
+        //the OpenGL context has to exist before the glyph textures are created
+        let gl = GlGraphics::new(opengl);
+        let glyphs = GlyphCache::new(
+            Assets::assets("FreeSans.ttf"),
+            (),
+            TextureSettings::new(),
+        )
+        .unwrap();
+
         Canvas {
-            gl: GlGraphics::new(opengl),
+            gl,
             background: bg,
             controller,
-            font_path: Assets::assets("FreeSans.ttf"),
-            figures: [player, opponent],
+            glyphs,
+            player,
+            opponent,
             pause: true,
         }
     }
 
-    #[allow(unused_must_use)]
     pub fn render(&mut self, r_arg: RenderArgs) {
-        let x_shifts = self.background.x_shifts;
-        let imgs = &self.background.levels;
-        let width = imgs[0].get_width() as f64;
-        let height = imgs[0].get_height() as f64;
-
-        let mut cache = GlyphCache::new(&self.font_path, (), TextureSettings::new()).unwrap();
-        let ctrl = &self.controller;
+        let background = &self.background;
+        let controller = &self.controller;
+        let glyphs = &mut self.glyphs;
+        let player = &self.player;
+        let opponent = &self.opponent;
         let pause = self.pause;
-        let mut index = 0;
-
-        let player = &self.figures[0];
-        let opponent = &self.figures[1];
 
         self.gl.draw(r_arg.viewport(), |context, graphics| {
             clear(WHITE, graphics);
             let mat = context.transform;
 
-            for texture in imgs.iter() {
-                //append two images for a continues scrolling background
-                image(texture, mat.trans(x_shifts[index], 0.0), graphics);
-                image(texture, mat.trans(x_shifts[index] + width, 0.0), graphics);
-                index += 1;
-            }
+            draw_background(background, mat, graphics);
 
             if pause {
-                text(
-                    BLACK,
-                    40,
-                    TEXT,
-                    &mut cache,
-                    mat.trans(width / 2.0 + 30.0, height / 2.0),
-                    graphics,
-                );
-
-                //description in half of the title's font size, below the title
-                for (i, line) in DESCRIPTION.iter().enumerate() {
-                    text(
-                        BLACK,
-                        20,
-                        line,
-                        &mut cache,
-                        mat.trans(width / 2.0 + 30.0, height / 2.0 + 60.0 + 25.0 * i as f64),
-                        graphics,
-                    );
-                }
+                let [width, height] = background.get_dimension();
+                draw_start_screen(glyphs, mat.trans(width / 2.0 + 30.0, height / 2.0), graphics);
+            } else {
+                opponent.draw_at(controller.opponent_location, mat, graphics);
             }
 
-            if !pause {
-                opponent.draw_at(ctrl.opponent_location, mat, graphics);
-            }
-
-            player.draw_at(ctrl.player_location, mat, graphics);
+            player.draw_at(controller.player_location, mat, graphics);
         });
     }
 
@@ -134,5 +117,27 @@ impl Canvas {
         if !self.pause {
             self.controller.key_event(s, k);
         }
+    }
+}
+
+/// Draws all background layers.
+fn draw_background(background: &Background, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
+    let width = background.get_dimension()[0];
+    for (texture, x_shift) in background.levels.iter().zip(background.x_shifts.iter()) {
+        //append two images for a continues scrolling background
+        image(texture, mat.trans(*x_shift, 0.0), g);
+        image(texture, mat.trans(*x_shift + width, 0.0), g);
+    }
+}
+
+/// Draws the title and below it the description of the controls.
+/// `mat` is already translated to the top left corner of the title.
+#[allow(unused_must_use)]
+fn draw_start_screen(glyphs: &mut GlyphCache<'static>, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
+    text(BLACK, TITLE_SIZE, TITLE, glyphs, mat, g);
+
+    for (i, line) in DESCRIPTION.iter().enumerate() {
+        let y = DESCRIPTION_OFFSET + LINE_HEIGHT * i as f64;
+        text(BLACK, DESCRIPTION_SIZE, line, glyphs, mat.trans(0.0, y), g);
     }
 }

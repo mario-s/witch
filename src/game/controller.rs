@@ -28,7 +28,7 @@ pub struct Controller {
     right_bottom: [f64; 2],
     state: ButtonState,
     direction: Direction,
-    dt: f64,
+    momentum: f64,
     at_horizontal_edge: bool,
     at_vertical_edge: bool,
 }
@@ -50,7 +50,7 @@ impl Controller {
             right_bottom: [background_dimension[0] - player_dimension[0] as f64 / 2.0, background_dimension[1] - player_dimension[1] as f64 / 2.0],
             state: ButtonState::Release,
             direction: Direction::None,
-            dt: 0.0,
+            momentum: 0.0,
             at_horizontal_edge: false,
             at_vertical_edge: false,
         }
@@ -78,28 +78,28 @@ impl Controller {
     }
 
     fn change_direction(&mut self, k: Key) {
-        match k {
-            Key::Up => self.direction = Direction::N,
-            Key::Down => self.direction = Direction::S,
-            Key::Left => self.direction = Direction::W,
-            Key::Right => self.direction = Direction::E,
-            Key::E => self.direction = Direction::NE,
-            Key::Q => self.direction = Direction::NW,
-            Key::D => self.direction = Direction::SE,
-            Key::A => self.direction = Direction::SW,
-            _ => self.direction = Direction::None,
-        }
+        self.direction = match k {
+            Key::Up => Direction::N,
+            Key::Down => Direction::S,
+            Key::Left => Direction::W,
+            Key::Right => Direction::E,
+            Key::E => Direction::NE,
+            Key::Q => Direction::NW,
+            Key::D => Direction::SE,
+            Key::A => Direction::SW,
+            _ => Direction::None,
+        };
     }
 
     pub fn time_event(&mut self, dt: f64) {
         match self.state {
             ButtonState::Press => {
-                if self.dt < 1.0 {
-                    self.dt += dt;
+                if self.momentum < 1.0 {
+                    self.momentum += dt;
                 }
             }
             ButtonState::Release => {
-                if self.dt > 0.0 {
+                if self.momentum > 0.0 {
                     self.slow_player_down(dt);
                 }
             }
@@ -112,16 +112,16 @@ impl Controller {
     fn slow_player_down(&mut self, dt: f64) {
         //decelerate when player is not at the edge
         if !self.at_vertical_edge && !self.at_horizontal_edge {
-            let v = self.dt - (dt * 2.0);
+            let v = self.momentum - (dt * 2.0);
             //when it is smaller than a minimum we will set it to 0.0
             if v < 0.01 {
-                self.dt = 0.0;
+                self.momentum = 0.0;
             } else {
-                self.dt = v;
+                self.momentum = v;
             }
         } else {
             //full stop
-            self.dt = 0.0;
+            self.momentum = 0.0;
         }
     }
 
@@ -152,24 +152,22 @@ impl Controller {
     }
 
     fn move_horizontal(&mut self, velo: f64) {
-        let next: f64 = self.player_location[0] + (self.dt * velo);
-        //println!("player_x: {:?}", next);
-        if self.in_frame(next, self.left_top[0], self.right_bottom[0]) {
-            self.player_location[0] = next;
-            self.at_horizontal_edge = false;
-        } else {
-            self.at_horizontal_edge = true;
-        }
+        self.at_horizontal_edge = !self.move_player_along(0, velo);
     }
 
     fn move_vertical(&mut self, velo: f64) {
-        let next: f64 = self.player_location[1] + (self.dt * velo);
-        //println!("player_y: {:?}", next);
-        if self.in_frame(next, self.left_top[1], self.right_bottom[1]) {
-            self.player_location[1] = next;
-            self.at_vertical_edge = false;
+        self.at_vertical_edge = !self.move_player_along(1, velo);
+    }
+
+    /// Moves the player along one axis (0 = x, 1 = y), scaled by the current momentum.
+    /// Returns false and does not move if the player would leave the frame.
+    fn move_player_along(&mut self, axis: usize, velo: f64) -> bool {
+        let next = self.player_location[axis] + (self.momentum * velo);
+        if self.in_frame(next, self.left_top[axis], self.right_bottom[axis]) {
+            self.player_location[axis] = next;
+            true
         } else {
-            self.at_vertical_edge = true;
+            false
         }
     }
 
