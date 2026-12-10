@@ -10,7 +10,7 @@ Side Scroller
 
 This is a project to learn Rust by developing a simple game.
 
-It uses the [piston game engine](https://github.com/PistonDevelopers/piston) and version 1.41.1 of Rust.
+It uses the [piston game engine](https://github.com/PistonDevelopers/piston) and a recent stable version of Rust (edition 2018).
 
 So far I achieved:
 

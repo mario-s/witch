@@ -1,31 +1,36 @@
-extern crate find_folder;
-extern crate opengl_graphics;
+//! Helpers to load images and fonts from the `assets` folder.
 
 use opengl_graphics::{Texture, TextureSettings};
 use std::path::PathBuf;
+use std::sync::OnceLock;
 
-/// A helper to load images from the assets reources.
-pub struct Assets {}
-
-impl Assets {
-    pub fn assets(path: &str) -> PathBuf {
-        let assets = find_folder::Search::ParentsThenKids(3, 3)
+/// The `assets` folder, searched only once.
+fn assets_folder() -> &'static PathBuf {
+    static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+    FOLDER.get_or_init(|| {
+        find_folder::Search::ParentsThenKids(3, 3)
             .for_folder("assets")
-            .unwrap();
-        assets.join(path)
-    }
+            .expect("folder 'assets' not found; run the game from the project directory")
+    })
+}
 
-    pub fn texture(name: &str) -> Texture {
-        let path = "layers/".to_string() + name;
-        Assets::from_path(&path)
-    }
+/// The full path of a file inside of the assets folder.
+pub fn path(file: &str) -> PathBuf {
+    assets_folder().join(file)
+}
 
-    pub fn icon(name: &str) -> Texture {
-        let path = "icons/".to_string() + name;
-        Assets::from_path(&path)
-    }
+/// Loads a background layer from `assets/layers`.
+pub fn texture(name: &str) -> Texture {
+    load("layers/", name)
+}
 
-    fn from_path(path: &str) -> Texture {
-        Texture::from_path(Assets::assets(path), &TextureSettings::new()).unwrap()
-    }
+/// Loads a character image from `assets/icons`.
+pub fn icon(name: &str) -> Texture {
+    load("icons/", name)
+}
+
+fn load(folder: &str, name: &str) -> Texture {
+    let path = path(&format!("{}{}", folder, name));
+    Texture::from_path(&path, &TextureSettings::new())
+        .unwrap_or_else(|e| panic!("can not load image {:?}: {}", path, e))
 }

@@ -1,22 +1,13 @@
-extern crate find_folder;
-extern crate glutin_window;
-extern crate graphics;
-extern crate music;
-extern crate opengl_graphics;
-extern crate piston;
-extern crate sprite;
-
 use glutin_window::GlutinWindow as Window;
 use opengl_graphics::OpenGL;
 use piston::event_loop::*;
 use piston::input::*;
-use piston::window::BuildFromWindowSettings;
-use piston::window::*;
+use piston::window::{BuildFromWindowSettings, WindowSettings};
 use std::error::Error;
 use std::str::FromStr;
 
 mod game;
-use game::Canvas;
+use crate::game::Canvas;
 
 #[derive(Copy, Clone, Hash, PartialEq, Eq)]
 enum Music {
@@ -51,11 +42,7 @@ fn main() {
             }
 
             if let Some(b) = e.press_args() {
-                canvas.toggle(b);
-                match canvas.pause {
-                    false => music::set_volume(music::MIN_VOLUME),
-                    _ => music::set_volume(music::MAX_VOLUME),
-                };
+                canvas.toggle_pause(b);
             }
 
             if let Some(k) = e.button_args() {
@@ -68,6 +55,7 @@ fn main() {
 }
 
 fn window() -> OpenGlWindow {
+    //not every system supports every OpenGL version, so try them one after the other
     let versions: [&str; 2] = ["3.1", "3.2"];
     for v in versions.iter() {
         let opengl = OpenGL::from_str(v).unwrap();
