@@ -3,6 +3,9 @@
 //! Like an opponent, the player is described by a spec: its image and how it moves.
 //! Everything which makes up a kind of player belongs there, see `PlayerSpec::witch`.
 
+use opengl_graphics::GlGraphics;
+
+use crate::game::sprite::Sprite;
 
 /// The data which describes one kind of player.
 #[derive(Debug, Clone, Copy)]
@@ -67,6 +70,7 @@ impl Direction {
 #[derive(Debug)]
 pub struct Player {
     spec: PlayerSpec,
+    sprite: Sprite,
     /// The center of the player.
     pub location: [f64; 2],
     //the player may move within these bounds, [x, y] each
@@ -82,11 +86,26 @@ pub struct Player {
 }
 
 impl Player {
-    pub fn new(spec: PlayerSpec, dimension: [u32; 2], background_dimension: [f64; 2]) -> Player {
+    /// Creates the player in front of a background of the given size. It loads its own image.
+    pub fn new(background_dimension: [f64; 2]) -> Player {
+        //to use a different player this spec has to be exchanged
+        let spec = PlayerSpec::witch();
+        Player::with_sprite(spec, Sprite::new(spec.image), background_dimension)
+    }
+
+    /// Like `new`, but with an image-less sprite of the given size, for unit tests.
+    #[cfg(test)]
+    pub fn headless(spec: PlayerSpec, dimension: [u32; 2], background_dimension: [f64; 2]) -> Player {
+        Player::with_sprite(spec, Sprite::headless(dimension), background_dimension)
+    }
+
+    fn with_sprite(spec: PlayerSpec, sprite: Sprite, background_dimension: [f64; 2]) -> Player {
         //the player location is its center, so the bounds are inset by half of the player's size
+        let dimension = sprite.get_dimension();
         let half = [dimension[0] as f64 / 2.0, dimension[1] as f64 / 2.0];
         Player {
             spec,
+            sprite,
             location: [(background_dimension[0] / 2.0) - 50.0, background_dimension[1] / 2.0],
             min: half,
             max: [background_dimension[0] - half[0], background_dimension[1] - half[1]],
@@ -96,6 +115,11 @@ impl Player {
             at_horizontal_edge: false,
             at_vertical_edge: false,
         }
+    }
+
+    /// Draws the player at its location, relative to the transformation `mat`.
+    pub fn draw(&self, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
+        self.sprite.draw_at(self.location, mat, g);
     }
 
     /// Sets the direction in which the player moves.
@@ -174,7 +198,7 @@ mod tests {
 
     //a player in the middle of a 20x20 background
     fn setup() -> Player {
-        let mut p = Player::new(PlayerSpec::witch(), [2, 2], [20.0, 20.0]);
+        let mut p = Player::headless(PlayerSpec::witch(), [2, 2], [20.0, 20.0]);
         p.location = [10.0, 10.0];
         p
     }
@@ -268,7 +292,7 @@ mod tests {
 
     //a player at the same place, but with another spec
     fn setup_with(spec: PlayerSpec) -> Player {
-        let mut p = Player::new(spec, [2, 2], [20.0, 20.0]);
+        let mut p = Player::headless(spec, [2, 2], [20.0, 20.0]);
         p.location = [10.0, 10.0];
         p
     }

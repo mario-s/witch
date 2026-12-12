@@ -1,3 +1,4 @@
+use opengl_graphics::GlGraphics;
 use piston::input::*;
 
 use crate::game::opponent::Opponent;
@@ -20,6 +21,16 @@ impl Controller {
             opponent,
             state: ButtonState::Release,
         }
+    }
+
+    /// Draws the opponent with everything it has thrown, relative to the transformation `mat`.
+    pub fn draw_opponent(&self, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
+        self.opponent.draw(mat, g);
+    }
+
+    /// Draws the player, relative to the transformation `mat`.
+    pub fn draw_player(&self, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
+        self.player.draw(mat, g);
     }
 
     /// Puts the opponent back to its start location and removes everything it has thrown.
@@ -70,8 +81,8 @@ mod tests {
 
     //a controller with the player in the middle of a 20x20 background
     fn setup() -> Controller {
-        let player = Player::new(PlayerSpec::witch(), [2, 2], [20.0, 20.0]);
-        let opponent = Opponent::new(OpponentSpec::ape(), [4, 4], [2, 2], [20.0, 20.0]);
+        let player = Player::headless(PlayerSpec::witch(), [2, 2], [20.0, 20.0]);
+        let opponent = Opponent::headless(OpponentSpec::ape(), [4, 4], [2, 2], [20.0, 20.0]);
         let mut c = Controller::new(player, opponent);
         c.player.location = [10.0, 10.0];
         c

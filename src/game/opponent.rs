@@ -4,9 +4,11 @@
 //! images, where a projectile starts, when it is thrown and how it flies. A different opponent
 //! is therefore just a different spec, see `OpponentSpec::ape`.
 
+use opengl_graphics::GlGraphics;
 use rand::Rng;
 
 use crate::game::projectile::{Projectile, Trajectory};
+use crate::game::sprite::Sprite;
 
 /// The data which describes one kind of opponent.
 #[derive(Debug, Clone, Copy)]
@@ -62,12 +64,12 @@ impl OpponentSpec {
 #[derive(Debug)]
 pub struct Opponent {
     spec: OpponentSpec,
+    sprite: Sprite,
+    projectile_sprite: Sprite,
     /// The center of the opponent.
     pub location: [f64; 2],
     /// The projectiles thrown by the opponent which are still on screen.
     pub projectiles: Vec<Projectile>,
-    dimension: [u32; 2],
-    projectile_dimension: [u32; 2],
     background_dimension: [f64; 2],
     //true when the opponent has reached its final position and may throw
     arrived: bool,
@@ -78,18 +80,45 @@ pub struct Opponent {
 }
 
 impl Opponent {
-    pub fn new(
+    /// Creates the opponent in front of a background of the given size.
+    /// It loads its own image and the image of its projectiles.
+    pub fn new(spec: OpponentSpec, background_dimension: [f64; 2]) -> Opponent {
+        Opponent::with_sprites(
+            spec,
+            Sprite::new(spec.image),
+            Sprite::new(spec.projectile_image),
+            background_dimension,
+        )
+    }
+
+    /// Like `new`, but with image-less sprites of the given sizes, for unit tests.
+    #[cfg(test)]
+    pub fn headless(
         spec: OpponentSpec,
         dimension: [u32; 2],
         projectile_dimension: [u32; 2],
         background_dimension: [f64; 2],
     ) -> Opponent {
+        Opponent::with_sprites(
+            spec,
+            Sprite::headless(dimension),
+            Sprite::headless(projectile_dimension),
+            background_dimension,
+        )
+    }
+
+    fn with_sprites(
+        spec: OpponentSpec,
+        sprite: Sprite,
+        projectile_sprite: Sprite,
+        background_dimension: [f64; 2],
+    ) -> Opponent {
         Opponent {
             spec,
-            location: Opponent::init_location(dimension, background_dimension),
+            location: Opponent::init_location(sprite.get_dimension(), background_dimension),
             projectiles: Vec::new(),
-            dimension,
-            projectile_dimension,
+            sprite,
+            projectile_sprite,
             background_dimension,
             arrived: false,
             throw_countdown: spec.first_throw_pause,
@@ -100,7 +129,7 @@ impl Opponent {
     /// Puts the opponent back to its start location, right outside of the screen,
     /// and removes everything it has thrown.
     pub fn reset(&mut self) {
-        self.location = Opponent::init_location(self.dimension, self.background_dimension);
+        self.location = Opponent::init_location(self.sprite.get_dimension(), self.background_dimension);
         self.projectiles.clear();
         self.arrived = false;
         self.throw_countdown = self.spec.first_throw_pause;
@@ -118,6 +147,20 @@ impl Opponent {
         self.move_in(dt);
         self.follow_player(player_location, dt);
         self.update_projectiles(dt);
+    }
+
+    /// Draws the projectile in the hand, the flying projectiles and the opponent itself,
+    /// relative to the transformation `mat`.
+    pub fn draw(&self, mat: [[f64; 3]; 2], g: &mut GlGraphics) {
+        //order matters: the projectiles first, then the opponent, so the opponent covers the end
+        //of the projectile and it looks like the opponent holds it in its hand
+        if let Some(position) = self.held_projectile_position() {
+            self.projectile_sprite.draw_at(position, mat, g);
+        }
+        for projectile in self.projectiles.iter() {
+            self.projectile_sprite.draw_rotated_at(projectile.position, projectile.rotation, mat, g);
+        }
+        self.sprite.draw_at(self.location, mat, g);
     }
 
     /// Where the projectile is shown while the opponent holds it, None when the hand is empty.
@@ -156,8 +199,8 @@ impl Opponent {
 
     //the start of the projectile for one axis (0 = x, 1 = y)
     fn throw_start_along(&self, axis: usize) -> f64 {
-        let hand = self.dimension[axis] as f64 * self.spec.hand_offset[axis];
-        let shift = self.projectile_dimension[axis] as f64 * self.spec.projectile_offset[axis];
+        let hand = self.sprite.get_dimension()[axis] as f64 * self.spec.hand_offset[axis];
+        let shift = self.projectile_sprite.get_dimension()[axis] as f64 * self.spec.projectile_offset[axis];
         self.location[axis] + hand + shift
     }
 
@@ -174,7 +217,7 @@ impl Opponent {
     //moves all projectiles and removes those which left the screen
     fn update_projectiles(&mut self, dt: f64) {
         let screen = self.background_dimension;
-        let dimension = self.projectile_dimension;
+        let dimension = self.projectile_sprite.get_dimension();
         for projectile in self.projectiles.iter_mut() {
             projectile.update(dt);
         }
@@ -184,7 +227,7 @@ impl Opponent {
     //moves the opponent from the right into the screen until only a part of it is visible
     fn move_in(&mut self, dt: f64) {
         let x = self.location[0] - (self.spec.speed * dt);
-        let visible_part = (self.dimension[0] / self.spec.visible_fraction) as f64;
+        let visible_part = (self.sprite.get_dimension()[0] / self.spec.visible_fraction) as f64;
         let min = self.background_dimension[0] - visible_part;
         if x >= min {
             self.location[0] = x;
@@ -216,7 +259,7 @@ mod tests {
 
     //an ape in front of a 20x20 background; the ape is 4x4 and its projectile 2x2 pixels
     fn setup() -> Opponent {
-        Opponent::new(OpponentSpec::ape(), [4, 4], [2, 2], [20.0, 20.0])
+        Opponent::headless(OpponentSpec::ape(), [4, 4], [2, 2], [20.0, 20.0])
     }
 
     //runs the opponent until it has reached its final position
@@ -384,7 +427,7 @@ mod tests {
             projectile_offset: [0.0, 0.0],
             ..OpponentSpec::ape()
         };
-        let mut o = Opponent::new(spec, [4, 4], [2, 2], [20.0, 20.0]);
+        let mut o = Opponent::headless(spec, [4, 4], [2, 2], [20.0, 20.0]);
         run_until_arrived(&mut o);
         o.throw(PLAYER);
         assert_eq!(o.projectiles[0].position, [o.location[0] + 2.0, o.location[1]]);
@@ -396,7 +439,7 @@ mod tests {
             first_throw_pause: 2.0,
             ..OpponentSpec::ape()
         };
-        let mut o = Opponent::new(spec, [4, 4], [2, 2], [20.0, 20.0]);
+        let mut o = Opponent::headless(spec, [4, 4], [2, 2], [20.0, 20.0]);
         run_until_arrived(&mut o);
         //after 1.5 seconds the ape would have a projectile in its hand, this one has not
         run(&mut o, 150);
@@ -415,7 +458,7 @@ mod tests {
             },
             ..OpponentSpec::ape()
         };
-        let mut o = Opponent::new(spec, [4, 4], [2, 2], [20.0, 20.0]);
+        let mut o = Opponent::headless(spec, [4, 4], [2, 2], [20.0, 20.0]);
         run_until_arrived(&mut o);
         o.throw([5.0, 5.0]);
         o.throw_countdown = 100.0;

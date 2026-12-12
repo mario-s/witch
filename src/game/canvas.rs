@@ -5,9 +5,8 @@ use piston::input::*;
 use crate::game::assets;
 use crate::game::background::Background;
 use crate::game::controller::Controller;
-use crate::game::sprite::*;
 use crate::game::opponent::{Opponent, OpponentSpec};
-use crate::game::player::{Player, PlayerSpec};
+use crate::game::player::Player;
 
 const WHITE: [f32; 4] = [1.0; 4];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
@@ -32,30 +31,17 @@ pub struct Canvas {
     background: Background,
     controller: Controller,
     glyphs: GlyphCache<'static>,
-    player_sprite: Sprite,
-    opponent_sprite: Sprite,
-    projectile_sprite: Sprite,
     paused: bool,
 }
 
 impl Canvas {
     pub fn new(opengl: OpenGL) -> Canvas {
-        //to use a different player or opponent, only the spec has to be exchanged
-        let player_spec = PlayerSpec::witch();
-        let player_sprite = Sprite::new(player_spec.image);
-        let opponent_spec = OpponentSpec::ape();
-        let opponent_sprite = Sprite::new(opponent_spec.image);
-        let projectile_sprite = Sprite::new(opponent_spec.projectile_image);
         let bg = Background::new();
         let bg_dim = bg.get_dimension();
 
-        let player = Player::new(player_spec, player_sprite.get_dimension(), bg_dim);
-        let opponent = Opponent::new(
-            opponent_spec,
-            opponent_sprite.get_dimension(),
-            projectile_sprite.get_dimension(),
-            bg_dim,
-        );
+        let player = Player::new(bg_dim);
+        //to use a different opponent, only the spec has to be exchanged
+        let opponent = Opponent::new(OpponentSpec::ape(), bg_dim);
         let controller = Controller::new(player, opponent);
 
         //the OpenGL context has to exist before the glyph textures are created
@@ -72,9 +58,6 @@ impl Canvas {
             background: bg,
             controller,
             glyphs,
-            player_sprite,
-            opponent_sprite,
-            projectile_sprite,
             paused: true,
         }
     }
@@ -83,9 +66,6 @@ impl Canvas {
         let background = &self.background;
         let controller = &self.controller;
         let glyphs = &mut self.glyphs;
-        let player_sprite = &self.player_sprite;
-        let opponent_sprite = &self.opponent_sprite;
-        let projectile_sprite = &self.projectile_sprite;
         let paused = self.paused;
 
         self.gl.draw(r_arg.viewport(), |context, graphics| {
@@ -98,18 +78,10 @@ impl Canvas {
                 let [width, height] = background.get_dimension();
                 draw_start_screen(glyphs, mat.trans(width / 2.0 + TITLE_OFFSET_X, height / 2.0), graphics);
             } else {
-                //order maters: projectile first then the oponent so it looks like the oponent
-                // is throwing the projectile
-                if let Some(position) = controller.opponent.held_projectile_position() {
-                    projectile_sprite.draw_at(position, mat, graphics);
-                }
-                for projectile in controller.opponent.projectiles.iter() {
-                    projectile_sprite.draw_rotated_at(projectile.position, projectile.rotation, mat, graphics);
-                }
-                opponent_sprite.draw_at(controller.opponent.location, mat, graphics);
+                controller.draw_opponent(mat, graphics);
             }
 
-            player_sprite.draw_at(controller.player.location, mat, graphics);
+            controller.draw_player(mat, graphics);
         });
     }
 
