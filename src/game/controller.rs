@@ -1,84 +1,24 @@
 use piston::input::*;
 
 use crate::game::opponent::Opponent;
+use crate::game::player::{Direction, Player};
 
-//velocity of the player
-const PLAYER_VELO: f64 = 10.0;
-
-//the player's momentum ranges from 0.0 (standing still) to MAX_MOMENTUM (full speed)
-const MAX_MOMENTUM: f64 = 1.0;
-//how fast the momentum decreases per second after a key was released
-const DECELERATION: f64 = 2.0;
-//below this value the momentum is set to 0.0
-const MIN_MOMENTUM: f64 = 0.01;
-
-#[derive(Debug, PartialEq, Eq)]
-enum Direction {
-    N,
-    NE,
-    E,
-    SE,
-    S,
-    SW,
-    W,
-    NW,
-    None,
-}
-
-impl Direction {
-    /// The horizontal and vertical step of this direction: -1.0 is left/up, 1.0 is right/down.
-    fn vector(&self) -> (f64, f64) {
-        match self {
-            Direction::N => (0.0, -1.0),
-            Direction::NE => (1.0, -1.0),
-            Direction::E => (1.0, 0.0),
-            Direction::SE => (1.0, 1.0),
-            Direction::S => (0.0, 1.0),
-            Direction::SW => (-1.0, 1.0),
-            Direction::W => (-1.0, 0.0),
-            Direction::NW => (-1.0, -1.0),
-            Direction::None => (0.0, 0.0),
-        }
-    }
-}
-
-/// This controls the movements of the player and updates the opponent.
+/// Brings the player and the opponent together: it passes the input to the player and lets the
+/// opponent react to where the player is.
 #[derive(Debug)]
 pub struct Controller {
-    pub player_location: [f64; 2],
+    pub player: Player,
     pub opponent: Opponent,
-    //the player may move within these bounds, [x, y] each
-    player_min: [f64; 2],
-    player_max: [f64; 2],
+    //the state of the last key press or release
     state: ButtonState,
-    direction: Direction,
-    //current speed factor of the player, see MAX_MOMENTUM
-    momentum: f64,
-    at_horizontal_edge: bool,
-    at_vertical_edge: bool,
 }
 
 impl Controller {
-    pub fn new(
-        player_dimension: [u32; 2],
-        opponent: Opponent,
-        background_dimension: [f64; 2],
-    ) -> Controller {
-        //the player location is its center, so the bounds are inset by half of the player's size
-        let half_player = [player_dimension[0] as f64 / 2.0, player_dimension[1] as f64 / 2.0];
+    pub fn new(player: Player, opponent: Opponent) -> Controller {
         Controller {
-            player_location: [(background_dimension[0] / 2.0) - 50.0, background_dimension[1] / 2.0],
+            player,
             opponent,
-            player_min: half_player,
-            player_max: [
-                background_dimension[0] - half_player[0],
-                background_dimension[1] - half_player[1],
-            ],
             state: ButtonState::Release,
-            direction: Direction::None,
-            momentum: 0.0,
-            at_horizontal_edge: false,
-            at_vertical_edge: false,
         }
     }
 
@@ -92,90 +32,33 @@ impl Controller {
         //state changed
         if self.state != s {
             self.state = s;
+            self.player.set_accelerating(s == ButtonState::Press);
             //a press event
-            if self.state == ButtonState::Press {
-                self.change_direction(k)
+            if s == ButtonState::Press {
+                self.player.set_direction(direction_for(k));
             }
         }
-    }
-
-    fn change_direction(&mut self, k: Key) {
-        self.direction = match k {
-            Key::Up => Direction::N,
-            Key::Down => Direction::S,
-            Key::Left => Direction::W,
-            Key::Right => Direction::E,
-            Key::E => Direction::NE,
-            Key::Q => Direction::NW,
-            Key::D => Direction::SE,
-            Key::A => Direction::SW,
-            _ => Direction::None,
-        };
     }
 
     /// Advances the game by `dt` seconds.
     pub fn time_event(&mut self, dt: f64) {
-        match self.state {
-            ButtonState::Press => {
-                if self.momentum < MAX_MOMENTUM {
-                    self.momentum += dt;
-                }
-            }
-            ButtonState::Release => {
-                if self.momentum > 0.0 {
-                    self.slow_player_down(dt);
-                }
-            }
-        }
-        self.update_player_position();
-        self.opponent.update(dt, self.player_location);
+        self.player.update(dt);
+        self.opponent.update(dt, self.player.location);
     }
+}
 
-    //decelerate the player
-    fn slow_player_down(&mut self, dt: f64) {
-        //decelerate when player is not at the edge
-        if !self.at_vertical_edge && !self.at_horizontal_edge {
-            let v = self.momentum - (dt * DECELERATION);
-            //when it is smaller than a minimum we will set it to 0.0
-            if v < MIN_MOMENTUM {
-                self.momentum = 0.0;
-            } else {
-                self.momentum = v;
-            }
-        } else {
-            //full stop
-            self.momentum = 0.0;
-        }
-    }
-
-    fn update_player_position(&mut self) {
-        let (dx, dy) = self.direction.vector();
-        if dx != 0.0 {
-            self.move_horizontal(dx * PLAYER_VELO);
-        }
-        if dy != 0.0 {
-            self.move_vertical(dy * PLAYER_VELO);
-        }
-    }
-
-    fn move_horizontal(&mut self, velo: f64) {
-        self.at_horizontal_edge = !self.move_player_along(0, velo);
-    }
-
-    fn move_vertical(&mut self, velo: f64) {
-        self.at_vertical_edge = !self.move_player_along(1, velo);
-    }
-
-    /// Moves the player along one axis (0 = x, 1 = y), scaled by the current momentum.
-    /// Returns false and does not move if the player would leave the frame.
-    fn move_player_along(&mut self, axis: usize, velo: f64) -> bool {
-        let next = self.player_location[axis] + (self.momentum * velo);
-        if (self.player_min[axis]..=self.player_max[axis]).contains(&next) {
-            self.player_location[axis] = next;
-            true
-        } else {
-            false
-        }
+//the direction which a key stands for
+fn direction_for(k: Key) -> Direction {
+    match k {
+        Key::Up => Direction::N,
+        Key::Down => Direction::S,
+        Key::Left => Direction::W,
+        Key::Right => Direction::E,
+        Key::E => Direction::NE,
+        Key::Q => Direction::NW,
+        Key::D => Direction::SE,
+        Key::A => Direction::SW,
+        _ => Direction::None,
     }
 }
 
@@ -183,125 +66,86 @@ impl Controller {
 mod tests {
     use super::*;
     use crate::game::opponent::OpponentSpec;
+    use crate::game::player::PlayerSpec;
 
     //a controller with the player in the middle of a 20x20 background
     fn setup() -> Controller {
+        let player = Player::new(PlayerSpec::witch(), [2, 2], [20.0, 20.0]);
         let opponent = Opponent::new(OpponentSpec::ape(), [4, 4], [2, 2], [20.0, 20.0]);
-        let mut c = Controller::new([2, 2], opponent, [20.0, 20.0]);
-        c.player_location = [10.0, 10.0];
+        let mut c = Controller::new(player, opponent);
+        c.player.location = [10.0, 10.0];
         c
     }
 
-    #[test]
-    fn move_up() {
+    //presses the key and lets 0.1 seconds pass, returns how far the player moved in x and y
+    fn move_with(key: Key) -> (f64, f64) {
         let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Up);
-        assert_eq!(c.direction, Direction::N);
-    }
-
-    #[test]
-    fn move_down() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Down);
-        assert_eq!(c.direction, Direction::S);
-    }
-
-    #[test]
-    fn move_right() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Right);
-        assert_eq!(c.direction, Direction::E);
-    }
-
-    #[test]
-    fn move_left() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Left);
-        assert_eq!(c.direction, Direction::W);
-    }
-
-    #[test]
-    fn player_moves_right_while_key_is_pressed() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Right);
+        c.key_event(ButtonState::Press, key);
         c.time_event(0.1);
-        assert!(c.player_location[0] > 10.0);
-        assert_eq!(c.player_location[1], 10.0);
+        (c.player.location[0] - 10.0, c.player.location[1] - 10.0)
     }
 
     #[test]
-    fn player_moves_diagonally() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::E);
-        c.time_event(0.1);
-        assert!(c.player_location[0] > 10.0);
-        assert!(c.player_location[1] < 10.0);
+    fn keys_move_the_player_in_their_direction() {
+        let (dx, dy) = move_with(Key::Up);
+        assert!(dx == 0.0 && dy < 0.0);
+        let (dx, dy) = move_with(Key::Down);
+        assert!(dx == 0.0 && dy > 0.0);
+        let (dx, dy) = move_with(Key::Left);
+        assert!(dx < 0.0 && dy == 0.0);
+        let (dx, dy) = move_with(Key::Right);
+        assert!(dx > 0.0 && dy == 0.0);
     }
 
     #[test]
-    fn player_stays_within_the_frame() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Right);
-        for _ in 0..100 {
-            c.time_event(0.1);
-        }
-        assert!(c.player_location[0] <= c.player_max[0]);
-        assert!(c.at_horizontal_edge);
-    }
-
-    #[test]
-    fn player_slows_down_gradually_after_release() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Right);
-        c.time_event(0.5);
-        let momentum = c.momentum;
-        let x = c.player_location[0];
-        c.key_event(ButtonState::Release, Key::Right);
-        c.time_event(0.1);
-        //in open space the player is slower, but neither stopped nor standing still
-        assert!(c.momentum > 0.0);
-        assert!(c.momentum < momentum);
-        assert!(c.player_location[0] > x);
+    fn diagonal_keys_move_the_player_diagonally() {
+        let (dx, dy) = move_with(Key::E);
+        assert!(dx > 0.0 && dy < 0.0);
+        let (dx, dy) = move_with(Key::Q);
+        assert!(dx < 0.0 && dy < 0.0);
+        let (dx, dy) = move_with(Key::D);
+        assert!(dx > 0.0 && dy > 0.0);
+        let (dx, dy) = move_with(Key::A);
+        assert!(dx < 0.0 && dy > 0.0);
     }
 
     #[test]
     fn key_release_does_not_change_direction() {
         let mut c = setup();
         c.key_event(ButtonState::Press, Key::Right);
+        //the player needs some momentum, otherwise it would not move after the release
+        c.time_event(0.5);
+        let y = c.player.location[1];
         c.key_event(ButtonState::Release, Key::Up);
-        assert_eq!(c.direction, Direction::E);
+        c.time_event(0.1);
+        //the player still slides to the right and not upwards
+        assert!(c.player.location[0] > 10.0);
+        assert_eq!(c.player.location[1], y);
     }
 
     #[test]
-    fn momentum_reaches_zero_after_release() {
+    fn unknown_key_stops_the_movement() {
+        let mut c = setup();
+        c.key_event(ButtonState::Press, Key::Right);
+        c.key_event(ButtonState::Release, Key::Right);
+        c.key_event(ButtonState::Press, Key::X);
+        c.time_event(0.1);
+        assert_eq!(c.player.location, [10.0, 10.0]);
+    }
+
+    #[test]
+    fn releasing_the_key_makes_the_player_slow_down() {
         let mut c = setup();
         c.key_event(ButtonState::Press, Key::Right);
         c.time_event(0.5);
-        assert!(c.momentum > 0.0);
         c.key_event(ButtonState::Release, Key::Right);
-        for _ in 0..100 {
-            c.time_event(0.1);
-        }
-        assert_eq!(c.momentum, 0.0);
-        //the player does not move any more
-        let x = c.player_location[0];
+        let x = c.player.location[0];
         c.time_event(0.1);
-        assert_eq!(c.player_location[0], x);
-    }
-
-    #[test]
-    fn hitting_the_edge_stops_momentum() {
-        let mut c = setup();
-        c.key_event(ButtonState::Press, Key::Right);
-        for _ in 0..100 {
-            c.time_event(0.1);
-        }
-        assert!(c.at_horizontal_edge);
-        assert!(c.momentum > 0.0);
-        //at the edge the player stops at once instead of slowing down step by step
-        c.key_event(ButtonState::Release, Key::Right);
+        let first = c.player.location[0] - x;
         c.time_event(0.1);
-        assert_eq!(c.momentum, 0.0);
+        let second = c.player.location[0] - x - first;
+        assert!(first > 0.0);
+        assert!(second < first);
     }
 
     #[test]
@@ -315,7 +159,7 @@ mod tests {
     #[test]
     fn opponent_follows_the_location_of_the_player() {
         let mut c = setup();
-        c.player_location = [10.0, 5.0];
+        c.player.location = [10.0, 5.0];
         c.time_event(0.008);
         assert!(c.opponent.location[1] < 10.0);
     }

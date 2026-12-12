@@ -7,6 +7,7 @@ use crate::game::background::Background;
 use crate::game::controller::Controller;
 use crate::game::sprite::*;
 use crate::game::opponent::{Opponent, OpponentSpec};
+use crate::game::player::{Player, PlayerSpec};
 
 const WHITE: [f32; 4] = [1.0; 4];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
@@ -31,26 +32,31 @@ pub struct Canvas {
     background: Background,
     controller: Controller,
     glyphs: GlyphCache<'static>,
-    player: Sprite,
-    opponent: Sprite,
-    projectile_image: Sprite,
+    player_sprite: Sprite,
+    opponent_sprite: Sprite,
+    projectile_sprite: Sprite,
     paused: bool,
 }
 
 impl Canvas {
     pub fn new(opengl: OpenGL) -> Canvas {
-        let player = Sprite::new(WITCH);
-        //to use a different opponent, only the spec has to be exchanged
-        let spec = OpponentSpec::ape();
-        let opponent = Sprite::new(spec.image);
-        let projectile_image = Sprite::new(spec.projectile_image);
-
-        let player_dim = player.get_dimension();
+        //to use a different player or opponent, only the spec has to be exchanged
+        let player_spec = PlayerSpec::witch();
+        let player_sprite = Sprite::new(player_spec.image);
+        let opponent_spec = OpponentSpec::ape();
+        let opponent_sprite = Sprite::new(opponent_spec.image);
+        let projectile_sprite = Sprite::new(opponent_spec.projectile_image);
         let bg = Background::new();
         let bg_dim = bg.get_dimension();
 
-        let opponent_state = Opponent::new(spec, opponent.get_dimension(), projectile_image.get_dimension(), bg_dim);
-        let controller = Controller::new(player_dim, opponent_state, bg_dim);
+        let player = Player::new(player_spec, player_sprite.get_dimension(), bg_dim);
+        let opponent = Opponent::new(
+            opponent_spec,
+            opponent_sprite.get_dimension(),
+            projectile_sprite.get_dimension(),
+            bg_dim,
+        );
+        let controller = Controller::new(player, opponent);
 
         //the OpenGL context has to exist before the glyph textures are created
         let gl = GlGraphics::new(opengl);
@@ -66,9 +72,9 @@ impl Canvas {
             background: bg,
             controller,
             glyphs,
-            player,
-            opponent,
-            projectile_image,
+            player_sprite,
+            opponent_sprite,
+            projectile_sprite,
             paused: true,
         }
     }
@@ -77,9 +83,9 @@ impl Canvas {
         let background = &self.background;
         let controller = &self.controller;
         let glyphs = &mut self.glyphs;
-        let player = &self.player;
-        let opponent = &self.opponent;
-        let projectile_image = &self.projectile_image;
+        let player_sprite = &self.player_sprite;
+        let opponent_sprite = &self.opponent_sprite;
+        let projectile_sprite = &self.projectile_sprite;
         let paused = self.paused;
 
         self.gl.draw(r_arg.viewport(), |context, graphics| {
@@ -95,15 +101,15 @@ impl Canvas {
                 //order maters: projectile first then the oponent so it looks like the oponent
                 // is throwing the projectile
                 if let Some(position) = controller.opponent.held_projectile_position() {
-                    projectile_image.draw_at(position, mat, graphics);
+                    projectile_sprite.draw_at(position, mat, graphics);
                 }
                 for projectile in controller.opponent.projectiles.iter() {
-                    projectile_image.draw_rotated_at(projectile.position, projectile.rotation, mat, graphics);
+                    projectile_sprite.draw_rotated_at(projectile.position, projectile.rotation, mat, graphics);
                 }
-                opponent.draw_at(controller.opponent.location, mat, graphics);
+                opponent_sprite.draw_at(controller.opponent.location, mat, graphics);
             }
 
-            player.draw_at(controller.player_location, mat, graphics);
+            player_sprite.draw_at(controller.player.location, mat, graphics);
         });
     }
 

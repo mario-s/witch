@@ -5,8 +5,6 @@ use std::rc::Rc;
 
 use crate::game::assets;
 
-pub const WITCH: &str = "witch-icon.png";
-
 /// An image of the game, e.g. the witch, the opponent or a projectile.
 pub struct Sprite {
     sprite: PistonSprite<Texture>,
