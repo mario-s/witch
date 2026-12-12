@@ -5,7 +5,8 @@ use piston::input::*;
 use crate::game::assets;
 use crate::game::background::Background;
 use crate::game::controller::Controller;
-use crate::game::figures::*;
+use crate::game::opponent::{Opponent, OpponentSpec};
+use crate::game::player::Player;
 
 const WHITE: [f32; 4] = [1.0; 4];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
@@ -30,22 +31,18 @@ pub struct Canvas {
     background: Background,
     controller: Controller,
     glyphs: GlyphCache<'static>,
-    player: Figure,
-    opponent: Figure,
     paused: bool,
 }
 
 impl Canvas {
     pub fn new(opengl: OpenGL) -> Canvas {
-        let player = Figure::new(WITCH);
-        let opponent = Figure::new(APE);
-
-        let player_dim = player.get_dimension();
-        let opponent_dim = opponent.get_dimension();
         let bg = Background::new();
         let bg_dim = bg.get_dimension();
 
-        let controller = Controller::new(player_dim, opponent_dim, bg_dim);
+        let player = Player::new(bg_dim);
+        //to use a different opponent, only the spec has to be exchanged
+        let opponent = Opponent::new(OpponentSpec::ape(), bg_dim);
+        let controller = Controller::new(player, opponent);
 
         //the OpenGL context has to exist before the glyph textures are created
         let gl = GlGraphics::new(opengl);
@@ -61,8 +58,6 @@ impl Canvas {
             background: bg,
             controller,
             glyphs,
-            player,
-            opponent,
             paused: true,
         }
     }
@@ -71,8 +66,6 @@ impl Canvas {
         let background = &self.background;
         let controller = &self.controller;
         let glyphs = &mut self.glyphs;
-        let player = &self.player;
-        let opponent = &self.opponent;
         let paused = self.paused;
 
         self.gl.draw(r_arg.viewport(), |context, graphics| {
@@ -85,10 +78,10 @@ impl Canvas {
                 let [width, height] = background.get_dimension();
                 draw_start_screen(glyphs, mat.trans(width / 2.0 + TITLE_OFFSET_X, height / 2.0), graphics);
             } else {
-                opponent.draw_at(controller.opponent_location, mat, graphics);
+                controller.draw_opponent(mat, graphics);
             }
 
-            player.draw_at(controller.player_location, mat, graphics);
+            controller.draw_player(mat, graphics);
         });
     }
 

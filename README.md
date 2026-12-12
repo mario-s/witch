@@ -1,7 +1,7 @@
 Witch Project
 ===
 
-![flying witch](assets/screen.jpg "Screenshot") 
+![flying witch](assets/screen.jpg "Screenshot")
 
 [![Apache 2.0](https://img.shields.io/github/license/nebula-plugins/nebula-project-plugin.svg)](http://www.apache.org/licenses/LICENSE-2.0)
 
@@ -14,10 +14,10 @@ It uses the [piston game engine](https://github.com/PistonDevelopers/piston) and
 
 So far I achieved:
 
-* loading [images](https://publicdomainvectors.org/en/free-clipart)
+* loading [images](https://publicdomainvectors.org)
 * continue parallax side scrolling of the [background](https://digitalmoons.itch.io/parallax-forest-background)
 * [background music](https://freemusicarchive.org/music/Floating_Spirits/S27-X_II/Floating_Spirits_-_S27-X_II_-_06_Rise_Above)
-* key board control: 
+* key board control:
   * P for start/stop
   * Arrow Up for up
   * Arrow Down for down
