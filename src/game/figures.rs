@@ -7,7 +7,7 @@ use crate::game::assets;
 
 pub const WITCH: &str = "witch-icon.png";
 pub const APE: &str = "ape-44564.png";
-pub const BANANA: &str = "banana.png";
+pub const PROJECTILE: &str = "banana.png";
 
 /// A character of the game, e.g. the witch or the ape.
 pub struct Figure {

@@ -22,6 +22,8 @@ const FIRST_THROW_PAUSE: f64 = 1.0;
 //the time between two throws is random within these seconds
 const MIN_THROW_GAP: f64 = 0.5;
 const MAX_THROW_GAP: f64 = 1.5;
+//seconds the projectile is shown in the oponent's hand before it starts to fly
+const HOLD_TIME: f64 = 0.5;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Direction {
@@ -58,7 +60,7 @@ impl Direction {
 pub struct Controller {
     pub player_location: [f64; 2],
     pub opponent_location: [f64; 2],
-    /// The bananas thrown by the opponent which are still on screen.
+    /// The projectiles thrown by the opponent which are still on screen.
     pub projectiles: Vec<Projectile>,
     opponent_dimension: [u32; 2],
     projectile_dimension: [u32; 2],
@@ -74,8 +76,10 @@ pub struct Controller {
     at_vertical_edge: bool,
     //true when the opponent has reached its final position and may throw
     opponent_arrived: bool,
-    //seconds until the next throw
+    //seconds until the next projectile appears in the hand of the opponent
     throw_countdown: f64,
+    //seconds until the projectile in the hand of the opponent is thrown, None when it holds nothing
+    hold_remaining: Option<f64>,
 }
 
 impl Controller {
@@ -107,6 +111,7 @@ impl Controller {
             at_vertical_edge: false,
             opponent_arrived: false,
             throw_countdown: FIRST_THROW_PAUSE,
+            hold_remaining: None,
         }
     }
 
@@ -117,6 +122,12 @@ impl Controller {
         self.projectiles.clear();
         self.opponent_arrived = false;
         self.throw_countdown = FIRST_THROW_PAUSE;
+        self.hold_remaining = None;
+    }
+
+    /// Where the projectile is shown while the opponent holds it, None when the hand is empty.
+    pub fn held_projectile_position(&self) -> Option<[f64; 2]> {
+        self.hold_remaining.map(|_| self.throw_start())
     }
 
     fn init_opponent_location(opponent_dimension: [u32; 2], background_dimension: [f64; 2]) -> [f64; 2] {
@@ -170,25 +181,38 @@ impl Controller {
         self.update_projectiles(dt);
     }
 
-    //throws a banana when the countdown is over; only after the opponent has arrived
+    //only after the opponent has arrived: when the countdown is over, the opponent throws
+    //a projectile after HOLD_TIME passed
     fn update_throwing(&mut self, dt: f64) {
         if !self.opponent_arrived {
             return;
         }
+
+        if let Some(remaining) = self.hold_remaining {
+            if remaining - dt <= 0.0 {
+                self.hold_remaining = None;
+                self.throw();
+            } else {
+                self.hold_remaining = Some(remaining - dt);
+            }
+        }
+
         self.throw_countdown -= dt;
-        if self.throw_countdown <= 0.0 {
-            self.throw();
+        if self.hold_remaining.is_none() && self.throw_countdown <= 0.0 {
+            self.hold_remaining = Some(HOLD_TIME);
             self.throw_countdown = Controller::random_throw_gap();
         }
     }
 
-    //the banana leaves the lower end of the opponent, so it looks like it is thrown from the hand
+    //the projectile leaves the lower end of the opponent, so it looks like it is thrown from the hand
+    //it is moved to the left by half of its width, so that its end is in the hand
     fn throw_start(&self) -> [f64; 2] {
         let lower_end = self.opponent_dimension[1] as f64 / 2.0;
-        [self.opponent_location[0], self.opponent_location[1] + lower_end]
+        let half_projectile = self.projectile_dimension[0] as f64 / 2.0;
+        [self.opponent_location[0] - half_projectile, self.opponent_location[1] + lower_end]
     }
 
-    //the banana flies to where the player is now and does not follow the player afterwards
+    //the projectile flies to where the player is now and does not follow the player afterwards
     fn throw(&mut self) {
         let projectile = Projectile::thrown(self.throw_start(), self.player_location, FLIGHT_TIME);
         self.projectiles.push(projectile);
@@ -198,7 +222,7 @@ impl Controller {
         rand::thread_rng().gen_range(MIN_THROW_GAP..=MAX_THROW_GAP)
     }
 
-    //moves all bananas and removes those which left the screen
+    //moves all projectiles and removes those which left the screen
     fn update_projectiles(&mut self, dt: f64) {
         let screen = self.background_dimension;
         let dimension = self.projectile_dimension;
@@ -459,17 +483,51 @@ mod tests {
     }
 
     #[test]
-    fn first_projectile_comes_one_second_after_arrival() {
+    fn projectile_appears_one_second_after_arrival() {
         let mut c = setup();
         run_until_arrived(&mut c);
         for _ in 0..90 {
             c.time_event(0.01);
         }
+        assert!(c.held_projectile_position().is_none());
         assert!(c.projectiles.is_empty());
         for _ in 0..20 {
             c.time_event(0.01);
         }
+        assert!(c.held_projectile_position().is_some());
+    }
+
+    #[test]
+    fn projectile_is_shown_for_half_a_second_before_it_flies() {
+        let mut c = setup();
+        run_until_arrived(&mut c);
+        //1.1 seconds after the arrival the projectile is in the hand
+        for _ in 0..110 {
+            c.time_event(0.01);
+        }
+        assert!(c.held_projectile_position().is_some());
+        assert!(c.projectiles.is_empty());
+        //1.4 seconds: it is still held, the trajectory has not started
+        for _ in 0..30 {
+            c.time_event(0.01);
+        }
+        assert!(c.held_projectile_position().is_some());
+        assert!(c.projectiles.is_empty());
+        //1.7 seconds: it was thrown
+        for _ in 0..30 {
+            c.time_event(0.01);
+        }
         assert_eq!(c.projectiles.len(), 1);
+    }
+
+    #[test]
+    fn held_projectile_stays_in_the_hand_of_the_opponent() {
+        let mut c = setup();
+        run_until_arrived(&mut c);
+        for _ in 0..110 {
+            c.time_event(0.01);
+        }
+        assert_eq!(c.held_projectile_position(), Some(c.throw_start()));
     }
 
     #[test]
@@ -488,12 +546,13 @@ mod tests {
     }
 
     #[test]
-    fn projectile_starts_at_the_lower_end_of_the_opponent() {
+    fn projectile_starts_at_the_lower_left_end_of_the_opponent() {
         let mut c = setup();
         run_until_arrived(&mut c);
         c.throw();
-        //the opponent is 4 pixels high and its location is its center
-        let expected = [c.opponent_location[0], c.opponent_location[1] + 2.0];
+        //the opponent is 4 pixels high and its location is its center;
+        //the projectile is 2 pixels wide and moved to the left by half of that
+        let expected = [c.opponent_location[0] - 1.0, c.opponent_location[1] + 2.0];
         assert_eq!(c.projectiles[0].position, expected);
     }
 
@@ -507,7 +566,7 @@ mod tests {
         let x0 = c.projectiles[0].position[0];
         c.time_event(0.01);
         let step1 = c.projectiles[0].position[0] - x0;
-        //the player moves away, the banana must not care
+        //the player moves away, the projectile must not care
         c.player_location = [2.0, 2.0];
         let x1 = c.projectiles[0].position[0];
         c.time_event(0.01);
@@ -533,8 +592,10 @@ mod tests {
         let mut c = setup();
         run_until_arrived(&mut c);
         c.throw();
+        c.hold_remaining = Some(HOLD_TIME);
         c.reset_opponent();
         assert!(c.projectiles.is_empty());
+        assert!(c.held_projectile_position().is_none());
         assert!(!c.opponent_arrived);
         assert_eq!(c.throw_countdown, FIRST_THROW_PAUSE);
     }

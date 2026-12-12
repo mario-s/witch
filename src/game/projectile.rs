@@ -1,4 +1,4 @@
-//! A thrown object, e.g. a banana. It only knows about physics, not about rendering.
+//! A thrown object. It only knows about physics, not about rendering.
 
 //downward acceleration in pixels per second squared
 const GRAVITY: f64 = 600.0;
