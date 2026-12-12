@@ -1,6 +1,6 @@
 [package]
 name = "witchy"
-version = "0.0.2"
+version = "0.0.3"
 authors = ["Mario Schroeder <spindizzy@outlook.com>"]
 edition = '2018'
 
