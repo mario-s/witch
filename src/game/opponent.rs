@@ -214,7 +214,7 @@ impl Opponent {
         rand::thread_rng().gen_range(self.spec.min_throw_gap..=self.spec.max_throw_gap)
     }
 
-    //moves all projectiles and removes those which left the screen
+    //moves all projectiles and removes those which left the screen, however they are rotated
     fn update_projectiles(&mut self, dt: f64) {
         let screen = self.background_dimension;
         let dimension = self.projectile_sprite.get_dimension();

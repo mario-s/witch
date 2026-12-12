@@ -40,20 +40,24 @@ impl Projectile {
 
     /// Moves the projectile by `dt` seconds.
     pub fn update(&mut self, dt: f64) {
-        self.velocity[1] += self.trajectory.gravity * dt;
+        let gravity = self.trajectory.gravity;
         self.position[0] += self.velocity[0] * dt;
-        self.position[1] += self.velocity[1] * dt;
+        //constant acceleration: the distance uses the velocity at the start of the step plus
+        //half of the acceleration, so the result is exact for any step size
+        self.position[1] += self.velocity[1] * dt + 0.5 * gravity * dt * dt;
+        self.velocity[1] += gravity * dt;
         self.rotation += self.trajectory.spin_speed * dt;
     }
 
-    /// True when the projectile is completely left, right or below the screen.
+    /// True when the projectile is completely left, right or below the screen, whatever its rotation.
     /// Above the screen does not count, because the projectile comes back down from there.
     pub fn is_out_of_screen(&self, screen: [f64; 2], dimension: [u32; 2]) -> bool {
-        let half_width = dimension[0] as f64 / 2.0;
-        let half_height = dimension[1] as f64 / 2.0;
-        self.position[0] < -half_width
-            || self.position[0] > screen[0] + half_width
-            || self.position[1] > screen[1] + half_height
+        //a spinning sprite reaches up to half of its diagonal from its center, so it is kept
+        //until no rotation can put any part of it back into view
+        let radius = (dimension[0] as f64).hypot(dimension[1] as f64) / 2.0;
+        self.position[0] < -radius
+            || self.position[0] > screen[0] + radius
+            || self.position[1] > screen[1] + radius
     }
 }
 
@@ -75,13 +79,42 @@ mod tests {
         }
     }
 
+    fn assert_at(p: &Projectile, target: [f64; 2]) {
+        assert!((p.position[0] - target[0]).abs() < 1e-6, "x was {}", p.position[0]);
+        assert!((p.position[1] - target[1]).abs() < 1e-6, "y was {}", p.position[1]);
+    }
+
     #[test]
     fn projectile_reaches_target_after_flight_time() {
         let target = [200.0, 400.0];
         let mut p = Projectile::thrown([900.0, 300.0], target, TRAJECTORY);
         fly(&mut p, TRAJECTORY.flight_time);
-        assert!((p.position[0] - target[0]).abs() < 1.0);
-        assert!((p.position[1] - target[1]).abs() < 1.0);
+        assert_at(&p, target);
+    }
+
+    #[test]
+    fn projectile_reaches_target_with_game_sized_steps() {
+        //the game updates about 60 times per second: 72 steps are 1.2 seconds
+        let target = [200.0, 400.0];
+        let mut p = Projectile::thrown([900.0, 300.0], target, TRAJECTORY);
+        for _ in 0..72 {
+            p.update(1.0 / 60.0);
+        }
+        assert_at(&p, target);
+    }
+
+    #[test]
+    fn projectile_reaches_target_with_uneven_steps() {
+        //the steps differ, but they sum up to the same 1.2 seconds
+        let target = [200.0, 400.0];
+        let mut p = Projectile::thrown([900.0, 300.0], target, TRAJECTORY);
+        let steps = [0.01, 0.03, 0.02];
+        for _ in 0..20 {
+            for dt in steps.iter() {
+                p.update(*dt);
+            }
+        }
+        assert_at(&p, target);
     }
 
     #[test]
@@ -126,10 +159,32 @@ mod tests {
             trajectory: TRAJECTORY,
         };
         assert!(!at(500.0, 300.0).is_out_of_screen(screen, size));
-        assert!(at(-30.0, 300.0).is_out_of_screen(screen, size));
-        assert!(at(1030.0, 300.0).is_out_of_screen(screen, size));
-        assert!(at(500.0, 730.0).is_out_of_screen(screen, size));
+        assert!(at(-40.0, 300.0).is_out_of_screen(screen, size));
+        assert!(at(1040.0, 300.0).is_out_of_screen(screen, size));
+        assert!(at(500.0, 740.0).is_out_of_screen(screen, size));
         //above the screen the projectile is still on its way
         assert!(!at(500.0, -300.0).is_out_of_screen(screen, size));
+    }
+
+    #[test]
+    fn rotated_projectile_is_kept_while_a_corner_is_still_visible() {
+        let screen = [1000.0, 700.0];
+        let size = [48, 48];
+        //turned by 45 degrees, the corner of a 48x48 sprite reaches 33.9 pixels from its center
+        let at = |x: f64, y: f64| Projectile {
+            position: [x, y],
+            velocity: [0.0, 0.0],
+            rotation: 45.0,
+            trajectory: TRAJECTORY,
+        };
+        //30 pixels left of the screen: the unrotated rectangle (24 pixels) is outside,
+        //but the rotated corner still overlaps the screen
+        assert!(!at(-30.0, 300.0).is_out_of_screen(screen, size));
+        assert!(!at(1030.0, 300.0).is_out_of_screen(screen, size));
+        assert!(!at(500.0, 730.0).is_out_of_screen(screen, size));
+        //further away nothing can be seen any more
+        assert!(at(-35.0, 300.0).is_out_of_screen(screen, size));
+        assert!(at(1035.0, 300.0).is_out_of_screen(screen, size));
+        assert!(at(500.0, 735.0).is_out_of_screen(screen, size));
     }
 }

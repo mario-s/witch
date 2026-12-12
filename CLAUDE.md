@@ -10,7 +10,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 - Build: `cargo build`
 - Run: `cargo run` (must be run from the repo root: music is loaded from `./assets/sound/rise.wav`)
-- Test: `cargo test`; single test: `cargo test move_up` (unit tests live in `src/game/controller.rs`, `src/game/background.rs` and `src/game/projectile.rs`)
+- Test: `cargo test`; single test: `cargo test keys_move_the_player_in_their_direction` (a name filter that matches nothing still succeeds with `running 0 tests`, so check the count); unit tests live in the `tests` module of each of `controller.rs`, `player.rs`, `opponent.rs`, `projectile.rs`, `background.rs` and `sprite.rs` under `src/game/`
 - Lint: `cargo clippy` (CI runs clippy, build, and test on macOS)
 
 System requirements: SDL2 and SDL2_mixer (e.g. `brew install sdl2 sdl2_mixer`), needed by the audio crate. On Apple Silicon, Homebrew libs live in `/opt/homebrew/lib`, which `.cargo/config.toml` adds to the linker search path (without it, linking fails with `library 'SDL2' not found`).
