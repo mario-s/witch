@@ -49,7 +49,7 @@ impl OpponentSpec {
             hand_offset: [0.0, 0.5],
             projectile_offset: [-0.5, 0.0],
             first_throw_pause: 1.0,
-            min_throw_gap: 0.5,
+            min_throw_gap: 0.2,
             max_throw_gap: 1.5,
             hold_time: 0.5,
             trajectory: Trajectory {
@@ -379,7 +379,7 @@ mod tests {
             min = min.min(gap);
             max = max.max(gap);
         }
-        assert!(min >= 0.5);
+        assert!(min >= 0.2);
         assert!(max <= 1.5);
         //the gap really varies
         assert!(max - min > 0.5);
