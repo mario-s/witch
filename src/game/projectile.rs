@@ -1,11 +1,15 @@
 //! A thrown object. It only knows about physics, not about rendering.
 
-//downward acceleration in pixels per second squared
-const GRAVITY: f64 = 600.0;
-//rotation around its own axis in degrees per second
-const SPIN_SPEED: f64 = 360.0;
-/// How long a projectile flies from the thrower to the point where the target was when it was thrown.
-pub const FLIGHT_TIME: f64 = 1.2;
+/// How a projectile flies. Every opponent has its own.
+#[derive(Debug, Clone, Copy)]
+pub struct Trajectory {
+    /// Downward acceleration in pixels per second squared. 0.0 gives a straight line.
+    pub gravity: f64,
+    /// How long it flies from the thrower to the point where the target was when it was thrown.
+    pub flight_time: f64,
+    /// Rotation around its own axis in degrees per second.
+    pub spin_speed: f64,
+}
 
 /// An object flying along a parabola, like a cannonball.
 #[derive(Debug)]
@@ -15,28 +19,31 @@ pub struct Projectile {
     velocity: [f64; 2],
     /// Rotation in degrees.
     pub rotation: f64,
+    trajectory: Trajectory,
 }
 
 impl Projectile {
-    /// Throws a projectile from `from` so that it reaches `target` after `flight_time` seconds.
+    /// Throws a projectile from `from` so that it reaches `target` after `trajectory.flight_time` seconds.
     /// The trajectory is fixed by the throw and never corrected afterwards.
-    pub fn thrown(from: [f64; 2], target: [f64; 2], flight_time: f64) -> Projectile {
-        let vx = (target[0] - from[0]) / flight_time;
+    pub fn thrown(from: [f64; 2], target: [f64; 2], trajectory: Trajectory) -> Projectile {
+        let time = trajectory.flight_time;
+        let vx = (target[0] - from[0]) / time;
         //y = y0 + vy * t + gravity / 2 * t^2, solved for vy at t = flight_time
-        let vy = (target[1] - from[1] - 0.5 * GRAVITY * flight_time * flight_time) / flight_time;
+        let vy = (target[1] - from[1] - 0.5 * trajectory.gravity * time * time) / time;
         Projectile {
             position: from,
             velocity: [vx, vy],
             rotation: 0.0,
+            trajectory,
         }
     }
 
     /// Moves the projectile by `dt` seconds.
     pub fn update(&mut self, dt: f64) {
-        self.velocity[1] += GRAVITY * dt;
+        self.velocity[1] += self.trajectory.gravity * dt;
         self.position[0] += self.velocity[0] * dt;
         self.position[1] += self.velocity[1] * dt;
-        self.rotation += SPIN_SPEED * dt;
+        self.rotation += self.trajectory.spin_speed * dt;
     }
 
     /// True when the projectile is completely left, right or below the screen.
@@ -54,6 +61,12 @@ impl Projectile {
 mod tests {
     use super::*;
 
+    const TRAJECTORY: Trajectory = Trajectory {
+        gravity: 600.0,
+        flight_time: 1.2,
+        spin_speed: 360.0,
+    };
+
     //simulates the given seconds in small steps
     fn fly(p: &mut Projectile, seconds: f64) {
         let steps = 1000;
@@ -65,19 +78,19 @@ mod tests {
     #[test]
     fn projectile_reaches_target_after_flight_time() {
         let target = [200.0, 400.0];
-        let mut p = Projectile::thrown([900.0, 300.0], target, FLIGHT_TIME);
-        fly(&mut p, FLIGHT_TIME);
+        let mut p = Projectile::thrown([900.0, 300.0], target, TRAJECTORY);
+        fly(&mut p, TRAJECTORY.flight_time);
         assert!((p.position[0] - target[0]).abs() < 1.0);
         assert!((p.position[1] - target[1]).abs() < 1.0);
     }
 
     #[test]
     fn projectile_flies_in_an_arc() {
-        let mut p = Projectile::thrown([900.0, 300.0], [200.0, 300.0], FLIGHT_TIME);
+        let mut p = Projectile::thrown([900.0, 300.0], [200.0, 300.0], TRAJECTORY);
         let start_y = p.position[1];
-        fly(&mut p, FLIGHT_TIME / 2.0);
+        fly(&mut p, TRAJECTORY.flight_time / 2.0);
         let top_y = p.position[1];
-        fly(&mut p, FLIGHT_TIME / 2.0);
+        fly(&mut p, TRAJECTORY.flight_time / 2.0);
         let end_y = p.position[1];
         //first up (smaller y), then down again
         assert!(top_y < start_y);
@@ -86,7 +99,7 @@ mod tests {
 
     #[test]
     fn projectile_keeps_its_horizontal_speed() {
-        let mut p = Projectile::thrown([900.0, 300.0], [200.0, 300.0], FLIGHT_TIME);
+        let mut p = Projectile::thrown([900.0, 300.0], [200.0, 300.0], TRAJECTORY);
         let x = p.position[0];
         p.update(0.1);
         let step1 = p.position[0] - x;
@@ -97,9 +110,9 @@ mod tests {
 
     #[test]
     fn projectile_rotates() {
-        let mut p = Projectile::thrown([900.0, 300.0], [200.0, 300.0], FLIGHT_TIME);
+        let mut p = Projectile::thrown([900.0, 300.0], [200.0, 300.0], TRAJECTORY);
         p.update(0.1);
-        assert!((p.rotation - SPIN_SPEED * 0.1).abs() < 1e-9);
+        assert!((p.rotation - TRAJECTORY.spin_speed * 0.1).abs() < 1e-9);
     }
 
     #[test]
@@ -110,6 +123,7 @@ mod tests {
             position: [x, y],
             velocity: [0.0, 0.0],
             rotation: 0.0,
+            trajectory: TRAJECTORY,
         };
         assert!(!at(500.0, 300.0).is_out_of_screen(screen, size));
         assert!(at(-30.0, 300.0).is_out_of_screen(screen, size));

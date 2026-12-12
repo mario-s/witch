@@ -5,7 +5,8 @@ use piston::input::*;
 use crate::game::assets;
 use crate::game::background::Background;
 use crate::game::controller::Controller;
-use crate::game::figures::*;
+use crate::game::sprite::*;
+use crate::game::opponent::{Opponent, OpponentSpec};
 
 const WHITE: [f32; 4] = [1.0; 4];
 const BLACK: [f32; 4] = [0.0, 0.0, 0.0, 1.0];
@@ -30,25 +31,26 @@ pub struct Canvas {
     background: Background,
     controller: Controller,
     glyphs: GlyphCache<'static>,
-    player: Figure,
-    opponent: Figure,
-    projectile_image: Figure,
+    player: Sprite,
+    opponent: Sprite,
+    projectile_image: Sprite,
     paused: bool,
 }
 
 impl Canvas {
     pub fn new(opengl: OpenGL) -> Canvas {
-        let player = Figure::new(WITCH);
-        let opponent = Figure::new(APE);
-        let projectile_image = Figure::new(PROJECTILE);
+        let player = Sprite::new(WITCH);
+        //to use a different opponent, only the spec has to be exchanged
+        let spec = OpponentSpec::ape();
+        let opponent = Sprite::new(spec.image);
+        let projectile_image = Sprite::new(spec.projectile_image);
 
         let player_dim = player.get_dimension();
-        let opponent_dim = opponent.get_dimension();
-        let projectile_dim = projectile_image.get_dimension();
         let bg = Background::new();
         let bg_dim = bg.get_dimension();
 
-        let controller = Controller::new(player_dim, opponent_dim, projectile_dim, bg_dim);
+        let opponent_state = Opponent::new(spec, opponent.get_dimension(), projectile_image.get_dimension(), bg_dim);
+        let controller = Controller::new(player_dim, opponent_state, bg_dim);
 
         //the OpenGL context has to exist before the glyph textures are created
         let gl = GlGraphics::new(opengl);
@@ -92,13 +94,13 @@ impl Canvas {
             } else {
                 //order maters: projectile first then the oponent so it looks like the oponent
                 // is throwing the projectile
-                if let Some(position) = controller.held_projectile_position() {
+                if let Some(position) = controller.opponent.held_projectile_position() {
                     projectile_image.draw_at(position, mat, graphics);
                 }
-                for projectile in controller.projectiles.iter() {
+                for projectile in controller.opponent.projectiles.iter() {
                     projectile_image.draw_rotated_at(projectile.position, projectile.rotation, mat, graphics);
                 }
-                opponent.draw_at(controller.opponent_location, mat, graphics);
+                opponent.draw_at(controller.opponent.location, mat, graphics);
             }
 
             player.draw_at(controller.player_location, mat, graphics);
