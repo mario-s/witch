@@ -27,7 +27,8 @@ pub struct OpponentSpec {
     pub projectile_offset: [f64; 2],
     /// Seconds the opponent waits after it reached its final position before the first throw.
     pub first_throw_pause: f64,
-    /// The time between two throws is random within these seconds.
+    /// The pause between a throw and the next projectile appearing in the hand is random within
+    /// these seconds. It does not run while the hand holds a projectile.
     pub min_throw_gap: f64,
     pub max_throw_gap: f64,
     /// Seconds the projectile is shown in the hand before it starts to fly.
@@ -73,7 +74,8 @@ pub struct Opponent {
     background_dimension: [f64; 2],
     //true when the opponent has reached its final position and may throw
     arrived: bool,
-    //seconds until the next projectile appears in the hand of the opponent
+    //seconds until the next projectile appears in the hand of the opponent;
+    //it only runs while the hand is empty
     throw_countdown: f64,
     //seconds until the projectile in the hand of the opponent is thrown, None when it holds nothing
     hold_remaining: Option<f64>,
@@ -143,10 +145,12 @@ impl Opponent {
 
     /// Advances the opponent and everything it has thrown by `dt` seconds.
     pub fn update(&mut self, dt: f64, player_location: [f64; 2]) {
+        //the projectiles which are already flying get the whole interval, a projectile which is
+        //released during this interval is advanced by update_throwing for its part only
+        self.update_projectiles(dt);
         self.update_throwing(dt, player_location);
         self.move_in(dt);
         self.follow_player(player_location, dt);
-        self.update_projectiles(dt);
     }
 
     /// Draws the projectile in the hand, the flying projectiles and the opponent itself,
@@ -168,26 +172,40 @@ impl Opponent {
         self.hold_remaining.map(|_| self.throw_start())
     }
 
-    //only after the opponent has arrived: when the countdown is over, the opponent throws
-    //a projectile after the hold time passed
+    //only after the opponent has arrived: when the countdown is over, the opponent takes a
+    //projectile in its hand and throws it after the hold time passed. The pause until the next
+    //projectile starts with the throw and does not run while the hand is full.
     fn update_throwing(&mut self, dt: f64, player_location: [f64; 2]) {
         if !self.arrived {
             return;
         }
 
+        //how long of this interval the hand was empty
+        let mut empty_time = dt;
+
         if let Some(remaining) = self.hold_remaining {
-            if remaining - dt <= 0.0 {
-                self.hold_remaining = None;
-                self.throw(player_location);
-            } else {
+            if remaining - dt > 0.0 {
+                //still holding it
                 self.hold_remaining = Some(remaining - dt);
+                return;
             }
+
+            self.hold_remaining = None;
+            self.throw(player_location);
+            //the opponent held the projectile until `remaining` seconds of this interval
+            //passed, so it only flew for the rest; at the exact end it has not flown at all
+            let flown = (dt - remaining).max(0.0);
+            if let Some(thrown) = self.projectiles.last_mut() {
+                thrown.update(flown);
+            }
+            //the pause until the next projectile starts now, with the rest of this interval
+            self.throw_countdown = self.random_throw_gap();
+            empty_time = flown;
         }
 
-        self.throw_countdown -= dt;
-        if self.hold_remaining.is_none() && self.throw_countdown <= 0.0 {
+        self.throw_countdown -= empty_time;
+        if self.throw_countdown <= 0.0 {
             self.hold_remaining = Some(self.spec.hold_time);
-            self.throw_countdown = self.random_throw_gap();
         }
     }
 
@@ -214,7 +232,7 @@ impl Opponent {
         rand::thread_rng().gen_range(self.spec.min_throw_gap..=self.spec.max_throw_gap)
     }
 
-    //moves all projectiles and removes those which left the screen, however they are rotated
+    //moves the flying projectiles and removes those which left the screen, however they are rotated
     fn update_projectiles(&mut self, dt: f64) {
         let screen = self.background_dimension;
         let dimension = self.projectile_sprite.get_dimension();
@@ -404,6 +422,119 @@ mod tests {
         assert_eq!(o.projectiles.len(), 1);
         run(&mut o, 500);
         assert!(o.projectiles.is_empty());
+    }
+
+    //an opponent which has arrived and holds a projectile for `remaining` more seconds
+    fn setup_holding(remaining: f64) -> Opponent {
+        let mut o = setup();
+        o.arrived = true;
+        o.hold_remaining = Some(remaining);
+        //no further projectile appears during the test
+        o.throw_countdown = 100.0;
+        o
+    }
+
+    //where a projectile is, which was thrown by `o` at the player and flew for `seconds`
+    fn thrown_and_flown(o: &Opponent, seconds: f64) -> Projectile {
+        let mut p = Projectile::thrown(o.throw_start(), PLAYER, o.spec.trajectory);
+        p.update(seconds);
+        p
+    }
+
+    #[test]
+    fn projectile_released_at_the_end_of_a_tick_has_not_flown_yet() {
+        //0.5 is exact in floating point, so the hold ends exactly at the end of the tick
+        let mut o = setup_holding(0.5);
+        let start = o.throw_start();
+        o.update(0.5, PLAYER);
+        assert_eq!(o.projectiles.len(), 1);
+        assert_eq!(o.projectiles[0].position, start);
+        assert_eq!(o.projectiles[0].rotation, 0.0);
+    }
+
+    #[test]
+    fn projectile_released_during_a_tick_only_flies_for_the_rest_of_it() {
+        //held for 0.3 seconds of a 0.5 seconds tick, so it flew for 0.2 seconds
+        let mut o = setup_holding(0.3);
+        let expected = thrown_and_flown(&o, 0.2);
+        o.update(0.5, PLAYER);
+        assert_eq!(o.projectiles.len(), 1);
+        assert!((o.projectiles[0].position[0] - expected.position[0]).abs() < 1e-9);
+        assert!((o.projectiles[0].position[1] - expected.position[1]).abs() < 1e-9);
+        assert!((o.projectiles[0].rotation - expected.rotation).abs() < 1e-9);
+    }
+
+    #[test]
+    fn flying_projectiles_get_the_whole_tick() {
+        let mut o = setup_holding(0.3);
+        //a projectile which is already flying, and which started at the same place
+        o.throw(PLAYER);
+        let expected_old = thrown_and_flown(&o, 0.5);
+        let expected_new = thrown_and_flown(&o, 0.2);
+        o.update(0.5, PLAYER);
+        assert_eq!(o.projectiles.len(), 2);
+        assert!((o.projectiles[0].position[1] - expected_old.position[1]).abs() < 1e-9);
+        assert!((o.projectiles[0].rotation - expected_old.rotation).abs() < 1e-9);
+        assert!((o.projectiles[1].position[1] - expected_new.position[1]).abs() < 1e-9);
+        assert!((o.projectiles[1].rotation - expected_new.rotation).abs() < 1e-9);
+    }
+
+    //an ape which throws as often as its spec allows: the hold time and the pause are 0.5 seconds
+    fn setup_fast_thrower() -> Opponent {
+        let spec = OpponentSpec {
+            min_throw_gap: 0.5,
+            max_throw_gap: 0.5,
+            hold_time: 0.5,
+            ..OpponentSpec::ape()
+        };
+        let mut o = Opponent::headless(spec, [4, 4], [2, 2], [20.0, 20.0]);
+        run_until_arrived(&mut o);
+        o
+    }
+
+    #[test]
+    fn hand_is_empty_for_the_gap_after_a_throw() {
+        let mut o = setup_fast_thrower();
+        //run until the first projectile is thrown
+        for _ in 0..1000 {
+            if !o.projectiles.is_empty() {
+                break;
+            }
+            o.update(0.01, PLAYER);
+        }
+        assert_eq!(o.projectiles.len(), 1);
+        //count the time until the next projectile appears in the hand
+        let mut empty_steps = 0;
+        while o.held_projectile_position().is_none() {
+            o.update(0.01, PLAYER);
+            empty_steps += 1;
+            assert!(empty_steps < 1000, "no further projectile appeared");
+        }
+        //the last step is the one in which it appears, so it does not count as empty
+        let empty_time = (empty_steps - 1) as f64 * 0.01;
+        //at least the gap, with a tolerance of two steps
+        assert!(empty_time >= 0.5 - 0.02, "the hand was empty for only {} seconds", empty_time);
+    }
+
+    #[test]
+    fn gap_does_not_run_while_the_projectile_is_held() {
+        let mut o = setup_holding(0.5);
+        o.throw_countdown = 0.2;
+        o.update(0.3, PLAYER);
+        //still held, and the pause has not started to run
+        assert!(o.held_projectile_position().is_some());
+        assert_eq!(o.throw_countdown, 0.2);
+    }
+
+    #[test]
+    fn gap_starts_with_the_throw() {
+        let mut o = setup_holding(0.1);
+        o.update(0.1, PLAYER);
+        assert_eq!(o.projectiles.len(), 1);
+        assert!(o.held_projectile_position().is_none());
+        //the exact end of the hold: the whole gap is still to come
+        assert!(o.throw_countdown >= o.spec.min_throw_gap);
+        assert!(o.throw_countdown <= o.spec.max_throw_gap);
     }
 
     #[test]
